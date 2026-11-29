@@ -72,10 +72,37 @@ body{background:var(--page); color:var(--ink); font-family:var(--hand)}
 .links button:focus-visible{outline:2px solid var(--gold); outline-offset:3px; border-radius:4px}
 
 @media (prefers-reduced-motion:reduce){ .flip{transition:none} }
+
+/* opening question: covers the card until "iya" is chosen */
+.gate{position:fixed; inset:0; z-index:50; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:28px;
+  background:var(--page); text-align:center; transition:opacity .5s ease, visibility .5s ease;
+  padding-block:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px))}
+.gate.leaving{opacity:0; visibility:hidden}
+.gate h2{margin:0; font-size:clamp(34px,9vw,52px); font-weight:700; line-height:1.1; color:var(--ink); text-wrap:balance}
+.gate-row{display:flex; gap:18px; align-items:center; justify-content:center; min-height:64px}
+.gate button{font-family:var(--hand); font-weight:700; font-size:26px; line-height:1; padding:14px 34px; border-radius:999px; cursor:pointer;
+  -webkit-tap-highlight-color:transparent; touch-action:manipulation; user-select:none}
+.gate button:focus-visible{outline:3px solid var(--gold); outline-offset:4px}
+#yes{background:var(--title); color:#FFF8F4; border:2px solid var(--title); box-shadow:0 4px 0 #8E2E4C;
+  transition:transform .25s cubic-bezier(.2,1.6,.4,1)}
+#yes:active{translate:0 3px; box-shadow:0 1px 0 #8E2E4C}
+#no{background:transparent; color:var(--link); border:2px solid var(--soft); transition:left .22s ease, top .22s ease}
+#no.loose{position:fixed; z-index:51; margin:0}
+.gate-tease{margin:0; font-size:20px; color:var(--soft); min-height:1.3em}
+@media (prefers-reduced-motion:reduce){ .gate, #no, #yes{transition:none} }
 </style>
 </head>
 <body>
 
+<section class="gate" id="gate" aria-labelledby="gateQ">
+  <h2 id="gateQ">apa benar ini farah?</h2>
+  <div class="gate-row">
+    <button type="button" id="yes">iya</button>
+    <button type="button" id="no">tidak</button>
+  </div>
+  <p class="gate-tease" id="tease" aria-live="polite"></p>
+</section>
 <main class="page">
   <div class="scene">
     <div class="flip" id="flip">
@@ -443,6 +470,58 @@ function rip(){
   src.buffer = buf; f.type = "bandpass"; f.frequency.value = 1600 + Math.random() * 1200; f.Q.value = .7; g.gain.value = .22;
   src.connect(f).connect(g).connect(ac.destination); src.start();
 }
+
+/* ------------------------------------------------------------------ */
+/* opening question: "tidak" runs away, only "iya" can be pressed      */
+/* ------------------------------------------------------------------ */
+(function(){
+  const gate = document.getElementById("gate"), yes = document.getElementById("yes"), no = document.getElementById("no");
+  const tease = document.getElementById("tease");
+  const LINES = ["eh, gak bisa", "hayo, pilih iya aja", "tombolnya malu", "udah, pencet iya", "farah kan?"];
+  let dodges = 0;
+  document.querySelector(".page").setAttribute("aria-hidden", "true");
+
+  function overlaps(a, b, pad){ return !(a.right + pad < b.left || a.left - pad > b.right || a.bottom + pad < b.top || a.top - pad > b.bottom); }
+  function dodge(px, py){
+    const w = no.offsetWidth, h = no.offsetHeight, m = 16;
+    const maxX = Math.max(m, innerWidth - w - m), maxY = Math.max(m, innerHeight - h - m);
+    const yr = yes.getBoundingClientRect();
+    let best = null;
+    for (let k = 0; k < 40; k++){
+      const x = m + Math.random() * (maxX - m), y = m + Math.random() * (maxY - m);
+      const r = {left: x, top: y, right: x + w, bottom: y + h};
+      const far = px == null || Math.hypot(x + w / 2 - px, y + h / 2 - py) > 140;
+      if (far && !overlaps(r, yr, 24)){ best = [x, y]; break; }
+      if (!best) best = [x, y];
+    }
+    if (!no.classList.contains("loose")){
+      const r0 = no.getBoundingClientRect();
+      const ph = document.createElement("span");          // keeps "iya" from sliding into the empty spot
+      ph.style.cssText = "display:inline-block; width:" + r0.width + "px; height:" + r0.height + "px";
+      ph.setAttribute("aria-hidden", "true");
+      no.insertAdjacentElement("afterend", ph);
+      no.style.left = r0.left + "px"; no.style.top = r0.top + "px";
+      no.classList.add("loose"); void no.offsetWidth;
+    }
+    no.style.left = best[0] + "px"; no.style.top = best[1] + "px";
+    dodges++;
+    if (dodges >= 2) tease.textContent = LINES[(dodges - 2) % LINES.length];
+    yes.style.transform = "scale(" + Math.min(1.5, 1 + dodges * .07) + ")";
+  }
+  no.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") dodge(e.clientX, e.clientY); });
+  no.addEventListener("pointerdown", e => { e.preventDefault(); dodge(e.clientX, e.clientY); });
+  no.addEventListener("touchstart", e => { e.preventDefault(); const t = e.touches[0]; dodge(t.clientX, t.clientY); }, {passive: false});
+  no.addEventListener("click", e => { e.preventDefault(); dodge(null, null); });
+  no.addEventListener("focus", () => { if (dodges > 0) yes.focus(); });
+  addEventListener("resize", () => { if (no.classList.contains("loose")) dodge(null, null); });
+
+  yes.addEventListener("click", () => {
+    audio();
+    gate.classList.add("leaving");
+    document.querySelector(".page").removeAttribute("aria-hidden");
+    setTimeout(() => { gate.hidden = true; }, 520);
+  });
+})();
 
 build();
 </script>
