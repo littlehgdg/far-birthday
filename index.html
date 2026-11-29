@@ -101,6 +101,29 @@ body{background:var(--page); color:var(--ink); font-family:var(--hand)}
 .gate-tease{margin:0; font-size:20px; color:var(--soft); min-height:1.3em}
 @media (prefers-reduced-motion:reduce){ .gate, .gate-body, #no, #yes{transition:none} .gate-pic{animation:none} }
 .boom{position:fixed; inset:0; width:100%; height:100%; z-index:60; display:block; transition:opacity .5s ease}
+
+/* pop-up after the letter, and the full-screen video page it opens */
+.pop{position:fixed; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; background:rgba(43,38,34,.45);
+  padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px)); animation:fadein .3s ease both}
+.pop-card{width:min(100%,340px); background:var(--page); border-radius:24px; padding:26px 22px 22px; text-align:center;
+  box-shadow:0 20px 50px rgba(43,38,34,.35); display:flex; flex-direction:column; align-items:center; gap:10px;
+  animation:popin .5s cubic-bezier(.2,1.6,.4,1) both}
+.pop-t{margin:0; font-size:30px; font-weight:700; color:var(--ink)}
+.pop-d{margin:0 0 8px; font-size:21px; color:var(--link)}
+.pop button, .vpage button{font-family:var(--hand); font-weight:700; font-size:24px; line-height:1; padding:13px 40px; border-radius:999px; cursor:pointer;
+  -webkit-tap-highlight-color:transparent}
+#popOpen{background:var(--title); color:#FFF8F4; border:2px solid var(--title); box-shadow:0 4px 0 #8E2E4C}
+#popOpen:active{translate:0 3px; box-shadow:0 1px 0 #8E2E4C}
+.vpage{position:fixed; inset:0; z-index:45; background:#121016; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px;
+  padding-block:calc(20px + env(safe-area-inset-top,0px)) calc(20px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px)); animation:fadein .35s ease both}
+.vpage video{display:block; width:min(100%,68vh,560px); aspect-ratio:1; max-width:100%; border-radius:16px; background:#000; box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.vcap{margin:0; font-size:28px; font-weight:700; color:#FFF6EE; text-align:center}
+#vBack{background:transparent; color:#FFF6EE; border:2px solid rgba(255,246,238,.6); font-size:20px; padding:11px 26px}
+.pop button:focus-visible, .vpage button:focus-visible{outline:3px solid var(--gold); outline-offset:4px}
+@keyframes fadein{from{opacity:0} to{opacity:1}}
+@keyframes popin{from{transform:scale(.7); opacity:0} to{transform:none; opacity:1}}
+@media (prefers-reduced-motion:reduce){ .pop, .pop-card, .vpage{animation:none} }
 </style>
 </head>
 <body>
@@ -141,8 +164,22 @@ body{background:var(--page); color:var(--ink); font-family:var(--hand)}
   <nav class="links" aria-label="Card actions">
     <button type="button" id="auto">peel it for me</button>
     <button type="button" id="turn">turn it over</button>
+    <button type="button" id="vidLink" hidden>video buat kamu</button>
   </nav>
 </main>
+<div class="pop" id="pop" hidden role="dialog" aria-modal="true" aria-labelledby="popT">
+  <div class="pop-card">
+    <p class="pop-t" id="popT">psst, farah...</p>
+    <p class="pop-d">ada satu kejutan lagi buat kamu</p>
+    <button type="button" id="popOpen">buka</button>
+  </div>
+</div>
+<section class="vpage" id="vpage" hidden aria-label="Video kejutan untuk Farah">
+  <video id="vid" src="video.mp4" poster="video-poster.jpg" controls playsinline preload="metadata"></video>
+  <p class="vcap">congratulations, farah! 👏</p>
+  <button type="button" id="vBack">kembali ke kartu</button>
+</section>
+
 
 <script>
 const LETTER =
@@ -444,7 +481,7 @@ const letterText = document.getElementById("letterText"), wishText = document.ge
 const WISH = "wishing you a day as amazing as you are, hbd far";
 let wishPos = 0;
 function typeWish(){
-  if (wishPos >= WISH.length){ document.getElementById("catpic").classList.add("show"); return; }
+  if (wishPos >= WISH.length){ document.getElementById("catpic").classList.add("show"); maybePop(); return; }
   wishPos++;
   wishText.textContent = WISH.slice(0, wishPos);
   typeTimer = setTimeout(typeWish, WISH[wishPos - 1] === "," ? 200 : 38);
@@ -462,7 +499,7 @@ function setTurned(v){
   flip.classList.toggle("turned", v);
   updateUI();
   if (v && typedPos === 0){
-    if (reduce){ typedPos = LETTER.length; letterText.textContent = LETTER; document.getElementById("catpic").classList.add("show"); wishPos = WISH.length; wishText.textContent = WISH; }
+    if (reduce){ typedPos = LETTER.length; letterText.textContent = LETTER; document.getElementById("catpic").classList.add("show"); wishPos = WISH.length; wishText.textContent = WISH; maybePop(); }
     else typeTimer = setTimeout(typeStep, 650);
   }
 }
@@ -757,6 +794,30 @@ function rip(){
     }
   }
 })();
+
+/* ------------------------------------------------------------------ */
+/* pop-up after the letter, then the video page                        */
+/* ------------------------------------------------------------------ */
+const pop = document.getElementById("pop"), vpage = document.getElementById("vpage"), vid = document.getElementById("vid");
+const vidLink = document.getElementById("vidLink");
+let popShown = false;
+function maybePop(){
+  if (popShown) return;
+  popShown = true;
+  setTimeout(() => { pop.hidden = false; document.getElementById("popOpen").focus({preventScroll: true}); }, reduce ? 300 : 1400);
+}
+function openVideo(){
+  pop.hidden = true; vidLink.hidden = false;
+  vpage.hidden = false;
+  try { vid.currentTime = 0; } catch(_){}
+  const p = vid.play(); if (p && p.catch) p.catch(() => {});
+  document.getElementById("vBack").focus({preventScroll: true});
+}
+function closeVideo(){ vid.pause(); vpage.hidden = true; vidLink.focus({preventScroll: true}); }
+document.getElementById("popOpen").addEventListener("click", openVideo);
+vidLink.addEventListener("click", openVideo);
+document.getElementById("vBack").addEventListener("click", closeVideo);
+addEventListener("keydown", e => { if (e.key === "Escape" && !vpage.hidden) closeVideo(); });
 
 build();
 </script>
