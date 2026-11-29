@@ -14,7 +14,7 @@ img{max-width:100%}
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Luckiest+Guy&display=swap">
 <style>
 /* Layout: one paper card centred on a near-white page, a quiet hint line and three text links beneath it; the card flips over to a handwritten letter */
 :root{
@@ -96,6 +96,7 @@ body{background:var(--page); color:var(--ink); font-family:var(--hand)}
 #no.loose{position:fixed; z-index:51; margin:0}
 .gate-tease{margin:0; font-size:20px; color:var(--soft); min-height:1.3em}
 @media (prefers-reduced-motion:reduce){ .gate, .gate-body, #no, #yes{transition:none} }
+.boom{position:fixed; inset:0; width:100%; height:100%; z-index:60; display:block; transition:opacity .5s ease}
 </style>
 </head>
 <body>
@@ -550,11 +551,180 @@ function rip(){
       setTimeout(() => { step++; show(step); body.classList.remove("swap"); busy = false; }, reduce ? 0 : 230);
       return;
     }
-    gate.classList.add("leaving");
-    document.querySelector(".page").removeAttribute("aria-hidden");
-    setTimeout(() => { gate.hidden = true; }, 520);
+    explode();
   });
   show(0);
+  if (document.fonts) document.fonts.load('60px "Luckiest Guy"').catch(() => {});
+
+  /* ---------------- the surprise: boom, crack, the screen shatters and falls away ---------------- */
+  function explode(){
+    busy = true;
+    const W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    const cv = document.createElement("canvas"); cv.className = "boom"; cv.setAttribute("aria-hidden", "true");
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    document.body.appendChild(cv);
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gate.hidden = true;
+    document.querySelector(".page").removeAttribute("aria-hidden");
+
+    const cx = W / 2, cy = H * .45, R = Math.min(W, H) * .46, FS = Math.min(W * .13, 110);
+    const CRACK = 1.45, SHATTER = 1.7, END = 4.3;
+    const spikes = Array.from({length: 22}, (_, i) => (i % 2 ? .7 : 1) * (.92 + Math.random() * .16));
+    const cracks = Array.from({length: 8}, (_, i) => {
+      let a = i / 8 * Math.PI * 2 + Math.random() * .5, x = cx, y = cy; const pts = [[x, y]];
+      while (x > -60 && x < W + 60 && y > -60 && y < H + 60){ a += (Math.random() - .5) * .7; const l = 30 + Math.random() * 40; x += Math.cos(a) * l; y += Math.sin(a) * l; pts.push([x, y]); }
+      return pts;
+    });
+    const PAL = ["#FF3D6E", "#FFD23F", "#7FD1B9", "#B79CF0", "#FFFFFF", "#FF8A3D"];
+    let conf = [], shards = null, last = performance.now();
+    const t0 = last;
+    function burst(n, sp){
+      for (let i = 0; i < n; i++){
+        const a = Math.random() * Math.PI * 2, v = sp * (.4 + Math.random() * .8);
+        conf.push({x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, r: Math.random() * 6, vr: (Math.random() - .5) * 12,
+                   w: 7 + Math.random() * 7, h: 4 + Math.random() * 6, c: PAL[i % PAL.length]});
+      }
+    }
+
+    function scene(ctx, t, cracked){
+      const gr = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.hypot(W, H) * .65);
+      gr.addColorStop(0, "#FFF3B0"); gr.addColorStop(.35, "#FFC23D"); gr.addColorStop(.75, "#FF7A3D"); gr.addColorStop(1, "#E8365F");
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "rgba(255,255,255,.2)";
+      for (let i = 0; i < 28; i += 2){
+        const a0 = t * .35 + i / 28 * Math.PI * 2, a1 = a0 + Math.PI * 2 / 28;
+        ctx.beginPath(); ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(a0) * 3000, cy + Math.sin(a0) * 3000); ctx.lineTo(cx + Math.cos(a1) * 3000, cy + Math.sin(a1) * 3000); ctx.fill();
+      }
+      const k = t / .45 - 1;
+      const pop = t < .45 ? 1 + 2.70158 * k * k * k + 1.70158 * k * k : 1 + .03 * Math.sin(t * 8);
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(pop, pop);
+      ctx.beginPath();
+      spikes.forEach((m, i) => {
+        const a = i / spikes.length * Math.PI * 2 - Math.PI / 2, x = Math.cos(a) * R * m, y = Math.sin(a) * R * m * .82;
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      });
+      ctx.closePath(); ctx.fillStyle = "#FFE14D"; ctx.fill();
+      ctx.lineWidth = 6; ctx.strokeStyle = "#2B1A12"; ctx.lineJoin = "round"; ctx.stroke();
+      ctx.rotate(-.06); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = FS + 'px "Luckiest Guy", Impact, "Arial Black", sans-serif';
+      ctx.lineWidth = FS * .1; ctx.strokeStyle = "#2B1A12";
+      ctx.fillStyle = "#2B1A12"; ctx.fillText("SURPRISE!!", 5, -FS * .18 + 6);
+      ctx.strokeText("SURPRISE!!", 0, -FS * .18); ctx.fillStyle = "#FF3D6E"; ctx.fillText("SURPRISE!!", 0, -FS * .18);
+      ctx.font = Math.round(FS * .46) + 'px "Luckiest Guy", Impact, "Arial Black", sans-serif'; ctx.lineWidth = FS * .07;
+      ctx.strokeText("HBD FARAH!", 0, FS * .7); ctx.fillStyle = "#FFFFFF"; ctx.fillText("HBD FARAH!", 0, FS * .7);
+      ctx.restore();
+      if (cracked){
+        const pr = Math.min(1, (t - CRACK) / .2);
+        cracks.forEach(pts => {
+          const n = Math.max(2, Math.ceil(pts.length * pr));
+          [["#2B1A12", 4], ["rgba(255,255,255,.85)", 1.4]].forEach(([col, lw]) => {
+            ctx.beginPath();
+            pts.slice(0, n).forEach(([x, y], i) => { if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+            ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.stroke();
+          });
+        });
+      }
+    }
+
+    function makeShards(){
+      const src = document.createElement("canvas"); src.width = cv.width; src.height = cv.height;
+      const sg = src.getContext("2d"); sg.setTransform(dpr, 0, 0, dpr, 0, 0); scene(sg, SHATTER, true);
+      const cell = Math.max(W, H) / 9, cols = Math.ceil(W / cell), rows = Math.ceil(H / cell);
+      const P = [];
+      for (let r = 0; r <= rows; r++){
+        P.push([]);
+        for (let c = 0; c <= cols; c++){
+          const jx = (c > 0 && c < cols) ? (Math.random() - .5) * cell * .7 : 0;
+          const jy = (r > 0 && r < rows) ? (Math.random() - .5) * cell * .7 : 0;
+          P[r].push([c / cols * W + jx, r / rows * H + jy]);
+        }
+      }
+      const out = [], maxD = Math.hypot(W, H) / 2;
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++){
+        const a = P[r][c], b = P[r][c + 1], d = P[r + 1][c + 1], e = P[r + 1][c];
+        const tris = (r + c) % 2 ? [[a, b, d], [a, d, e]] : [[a, b, e], [b, d, e]];
+        for (const tri of tris){
+          const xs = tri.map(q => q[0]), ys = tri.map(q => q[1]);
+          const x0 = Math.floor(Math.min(...xs)) - 1, y0 = Math.floor(Math.min(...ys)) - 1;
+          const x1 = Math.ceil(Math.max(...xs)) + 1, y1 = Math.ceil(Math.max(...ys)) + 1;
+          const sc = document.createElement("canvas");
+          sc.width = Math.max(1, Math.round((x1 - x0) * dpr)); sc.height = Math.max(1, Math.round((y1 - y0) * dpr));
+          const kx = sc.getContext("2d"); kx.setTransform(dpr, 0, 0, dpr, -x0 * dpr, -y0 * dpr);
+          kx.beginPath(); tri.forEach(([x, y], i) => { if (i) kx.lineTo(x, y); else kx.moveTo(x, y); }); kx.closePath();
+          kx.save(); kx.clip(); kx.setTransform(1, 0, 0, 1, 0, 0); kx.drawImage(src, -x0 * dpr, -y0 * dpr); kx.restore();
+          kx.strokeStyle = "rgba(255,255,255,.7)"; kx.lineWidth = 1.5; kx.stroke();
+          const mx = (xs[0] + xs[1] + xs[2]) / 3, my = (ys[0] + ys[1] + ys[2]) / 3, dist = Math.hypot(mx - cx, my - cy);
+          out.push({sc, x0, y0, w: x1 - x0, h: y1 - y0, mx, my, dx: 0, dy: 0, rot: 0,
+                    vx: (mx - cx) * 1.3 + (Math.random() - .5) * 160, vy: -(120 + Math.random() * 320) + (my - cy) * .4,
+                    vr: (Math.random() - .5) * 7, delay: dist / maxD * .28});
+        }
+      }
+      return out;
+    }
+
+    boom(); burst(140, 900);
+    let second = false, cracked = false;
+    function frame(now){
+      const t = (now - t0) / 1000, dt = Math.min(.05, (now - last) / 1000); last = now;
+      g.clearRect(0, 0, W, H);
+      const sh = reduce ? 0 : t < .45 ? 16 * (1 - t / .45) : (t > CRACK && t < CRACK + .25 ? 7 : 0);
+      cv.style.transform = sh ? "translate(" + ((Math.random() - .5) * 2 * sh).toFixed(1) + "px," + ((Math.random() - .5) * 2 * sh).toFixed(1) + "px)" : "";
+      if (!second && t > .6){ second = true; burst(90, 650); }
+      if (reduce){
+        scene(g, .5, false);
+        if (t > 1.6 && !cv.style.opacity){ cv.style.opacity = "0"; cv.style.pointerEvents = "none"; }
+      } else if (t < SHATTER){
+        if (t >= CRACK && !cracked){ cracked = true; crackSound(); }
+        scene(g, t, t >= CRACK);
+        if (t < .25){ g.fillStyle = "rgba(255,255,255," + (1 - t / .25) + ")"; g.fillRect(0, 0, W, H); }
+      } else {
+        if (!shards){ shards = makeShards(); cv.style.pointerEvents = "none"; tinkle(); burst(60, 500); }
+        const ts = t - SHATTER;
+        for (const q of shards){
+          if (ts > q.delay){ q.vy += 2300 * dt; q.dx += q.vx * dt; q.dy += q.vy * dt; q.rot += q.vr * dt; }
+          if (q.my + q.dy - q.h > H + 40) continue;
+          g.save(); g.translate(q.mx + q.dx, q.my + q.dy); g.rotate(q.rot);
+          g.drawImage(q.sc, q.x0 - q.mx, q.y0 - q.my, q.w, q.h); g.restore();
+        }
+      }
+      for (const c of conf){
+        c.vy += 900 * dt; c.vx *= .99; c.x += c.vx * dt; c.y += c.vy * dt; c.r += c.vr * dt;
+        g.save(); g.translate(c.x, c.y); g.rotate(c.r); g.fillStyle = c.c;
+        g.fillRect(-c.w / 2, -c.h / 2, c.w, c.h * Math.abs(Math.cos(c.r)) + 1); g.restore();
+      }
+      conf = conf.filter(c => c.y < H + 40);
+      if (t < (reduce ? 2.2 : END)) requestAnimationFrame(frame); else cv.remove();
+    }
+    requestAnimationFrame(frame);
+  }
+  function noiseBurst(dur, type, freq, vol){
+    if (!ac) return;
+    const n = Math.floor(ac.sampleRate * dur), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), gn = ac.createGain();
+    src.buffer = buf; f.type = type; f.frequency.value = freq; gn.gain.value = vol;
+    src.connect(f).connect(gn).connect(ac.destination); src.start();
+  }
+  function boom(){
+    if (!ac) return;
+    const t = ac.currentTime, o = ac.createOscillator(), gn = ac.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(32, t + .7);
+    gn.gain.setValueAtTime(.9, t); gn.gain.exponentialRampToValueAtTime(.001, t + .8);
+    o.connect(gn).connect(ac.destination); o.start(t); o.stop(t + .85);
+    noiseBurst(.9, "lowpass", 700, .7);
+  }
+  function crackSound(){ noiseBurst(.14, "highpass", 2200, .45); }
+  function tinkle(){
+    if (!ac) return;
+    noiseBurst(.5, "highpass", 3000, .25);
+    for (let i = 0; i < 12; i++){
+      const t = ac.currentTime + Math.random() * .7, o = ac.createOscillator(), gn = ac.createGain();
+      o.type = "sine"; o.frequency.value = 1800 + Math.random() * 2600;
+      gn.gain.setValueAtTime(.06, t); gn.gain.exponentialRampToValueAtTime(.001, t + .15);
+      o.connect(gn).connect(ac.destination); o.start(t); o.stop(t + .2);
+    }
+  }
 })();
 
 build();
