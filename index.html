@@ -79,9 +79,14 @@ body{background:var(--page); color:var(--ink); font-family:var(--hand)}
   padding-block:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-bottom,0px));
   padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px))}
 .gate.leaving{opacity:0; visibility:hidden}
-.gate h2{margin:0; font-size:clamp(34px,9vw,52px); font-weight:700; line-height:1.1; color:var(--ink); text-wrap:balance}
-.gate-row{display:flex; gap:18px; align-items:center; justify-content:center; min-height:64px}
-.gate button{font-family:var(--hand); font-weight:700; font-size:26px; line-height:1; padding:14px 34px; border-radius:999px; cursor:pointer;
+.gate h2{margin:0; max-width:16em; font-size:clamp(30px,8vw,48px); font-weight:700; line-height:1.15; color:var(--ink); text-wrap:balance}
+.gate-body{display:flex; flex-direction:column; align-items:center; gap:26px; transition:opacity .22s ease, transform .22s ease}
+.gate-body.swap{opacity:0; transform:translateY(10px)}
+.gate-dots{display:flex; gap:9px}
+.gate-dots i{width:9px; height:9px; border-radius:50%; background:var(--soft); opacity:.3; transition:opacity .3s ease, background .3s ease}
+.gate-dots i.on{opacity:1; background:var(--title)}
+.gate-row{display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:center; min-height:64px}
+.gate button{font-family:var(--hand); font-weight:700; font-size:clamp(20px,5.6vw,26px); line-height:1; padding:13px 26px; white-space:nowrap; border-radius:999px; cursor:pointer;
   -webkit-tap-highlight-color:transparent; touch-action:manipulation; user-select:none}
 .gate button:focus-visible{outline:3px solid var(--gold); outline-offset:4px}
 #yes{background:var(--title); color:#FFF8F4; border:2px solid var(--title); box-shadow:0 4px 0 #8E2E4C;
@@ -90,18 +95,21 @@ body{background:var(--page); color:var(--ink); font-family:var(--hand)}
 #no{background:transparent; color:var(--link); border:2px solid var(--soft); transition:left .22s ease, top .22s ease}
 #no.loose{position:fixed; z-index:51; margin:0}
 .gate-tease{margin:0; font-size:20px; color:var(--soft); min-height:1.3em}
-@media (prefers-reduced-motion:reduce){ .gate, #no, #yes{transition:none} }
+@media (prefers-reduced-motion:reduce){ .gate, .gate-body, #no, #yes{transition:none} }
 </style>
 </head>
 <body>
 
 <section class="gate" id="gate" aria-labelledby="gateQ">
-  <h2 id="gateQ">apa benar ini farah?</h2>
-  <div class="gate-row">
-    <button type="button" id="yes">iya</button>
-    <button type="button" id="no">tidak</button>
+  <div class="gate-dots" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+  <div class="gate-body" id="gateBody">
+    <h2 id="gateQ">🔒 Konten ini khusus Farah. Kamu Farah, bukan?</h2>
+    <div class="gate-row">
+      <button type="button" id="yes">iya dong</button>
+      <button type="button" id="no">bukan</button>
+    </div>
+    <p class="gate-tease" id="tease" aria-live="polite"></p>
   </div>
-  <p class="gate-tease" id="tease" aria-live="polite"></p>
 </section>
 <main class="page">
   <div class="scene">
@@ -472,17 +480,34 @@ function rip(){
 }
 
 /* ------------------------------------------------------------------ */
-/* opening question: "tidak" runs away, only "iya" can be pressed      */
+/* opening questions: 3 steps, the "no" button always runs away        */
 /* ------------------------------------------------------------------ */
 (function(){
-  const gate = document.getElementById("gate"), yes = document.getElementById("yes"), no = document.getElementById("no");
-  const tease = document.getElementById("tease");
-  const LINES = ["eh, gak bisa", "hayo, pilih iya aja", "tombolnya malu", "udah, pencet iya", "farah kan?"];
-  let dodges = 0;
+  const STEPS = [
+    {q: "🔒 Konten ini khusus Farah. Kamu Farah, bukan?", yes: "iya dong", no: "bukan",
+     lines: ["akses ditolak", "sistem mendeteksi kebohongan", "coba lagi, farah"]},
+    {q: "Apa benar ini Farah, yang udah 25 tapi masih ngaku masih belasan?", yes: "iya, ketahuan", no: "fitnah",
+     lines: ["ktp gak bisa bohong", "terima aja euy"]},
+    {q: "Sebelum lanjut, jawab jujur: ini Farah kan?", yes: "iya, aku", no: "bukan",
+     lines: ["delulu detected", "jujur aja"]},
+  ];
+  const gate = document.getElementById("gate"), body = document.getElementById("gateBody");
+  const q = document.getElementById("gateQ"), yes = document.getElementById("yes"), no = document.getElementById("no");
+  const tease = document.getElementById("tease"), dots = [...document.querySelectorAll(".gate-dots i")];
+  let step = 0, dodges = 0, ph = null, busy = false;
   document.querySelector(".page").setAttribute("aria-hidden", "true");
 
+  function show(i){
+    const st = STEPS[i];
+    q.textContent = st.q; yes.textContent = st.yes; no.textContent = st.no;
+    tease.textContent = ""; dodges = 0; yes.style.transform = "";
+    if (ph){ ph.remove(); ph = null; }
+    no.classList.remove("loose"); no.style.left = ""; no.style.top = "";
+    dots.forEach((d, k) => d.classList.toggle("on", k <= i));
+  }
   function overlaps(a, b, pad){ return !(a.right + pad < b.left || a.left - pad > b.right || a.bottom + pad < b.top || a.top - pad > b.bottom); }
   function dodge(px, py){
+    if (busy) return;
     const w = no.offsetWidth, h = no.offsetHeight, m = 16;
     const maxX = Math.max(m, innerWidth - w - m), maxY = Math.max(m, innerHeight - h - m);
     const yr = yes.getBoundingClientRect();
@@ -496,7 +521,7 @@ function rip(){
     }
     if (!no.classList.contains("loose")){
       const r0 = no.getBoundingClientRect();
-      const ph = document.createElement("span");          // keeps "iya" from sliding into the empty spot
+      ph = document.createElement("span");                 // keeps the "yes" button from sliding into the empty spot
       ph.style.cssText = "display:inline-block; width:" + r0.width + "px; height:" + r0.height + "px";
       ph.setAttribute("aria-hidden", "true");
       no.insertAdjacentElement("afterend", ph);
@@ -505,8 +530,9 @@ function rip(){
     }
     no.style.left = best[0] + "px"; no.style.top = best[1] + "px";
     dodges++;
-    if (dodges >= 2) tease.textContent = LINES[(dodges - 2) % LINES.length];
-    yes.style.transform = "scale(" + Math.min(1.5, 1 + dodges * .07) + ")";
+    const lines = STEPS[step].lines;
+    tease.textContent = lines[(dodges - 1) % lines.length];
+    yes.style.transform = "scale(" + Math.min(1.35, 1 + dodges * .06) + ")";
   }
   no.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") dodge(e.clientX, e.clientY); });
   no.addEventListener("pointerdown", e => { e.preventDefault(); dodge(e.clientX, e.clientY); });
@@ -516,11 +542,19 @@ function rip(){
   addEventListener("resize", () => { if (no.classList.contains("loose")) dodge(null, null); });
 
   yes.addEventListener("click", () => {
+    if (busy) return;
     audio();
+    if (step < STEPS.length - 1){
+      busy = true;
+      body.classList.add("swap");
+      setTimeout(() => { step++; show(step); body.classList.remove("swap"); busy = false; }, reduce ? 0 : 230);
+      return;
+    }
     gate.classList.add("leaving");
     document.querySelector(".page").removeAttribute("aria-hidden");
     setTimeout(() => { gate.hidden = true; }, 520);
   });
+  show(0);
 })();
 
 build();
